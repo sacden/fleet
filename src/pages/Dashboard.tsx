@@ -1,16 +1,25 @@
-import { Activity, Anchor, Bell, LayoutDashboard, Map, Settings, Ship, AlertTriangle, Pause } from "lucide-react";
-
+import { Activity, Anchor, Bell, LayoutDashboard, Map, Settings, Ship, AlertTriangle, Pause, Gauge, Fuel, Thermometer, Waves } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 import { mockVessels } from "../data/mockVessels";
 import "./Dashboard.css";
+import FleetMap from "../components/FleetMap/FleetMap";
+import { useState } from "react";
 
 export default function Dashboard() {
+  const [selectedVesselId, setSelectedVesselId] = useState(mockVessels[0].id);
+
+  const selectedVessel = mockVessels.find((vessel) => vessel.id === selectedVesselId)!;
+
+  const latestTelemetry = selectedVessel.telemetry[selectedVessel.telemetry.length - 1];
+
+  const averageSpeed = selectedVessel.telemetry.reduce((sum, point) => sum + point.speed, 0) / selectedVessel.telemetry.length;
+
   const activeVessels = mockVessels.filter((vessel) => vessel.status === "active").length;
 
   const idleVessels = mockVessels.filter((vessel) => vessel.status === "idle").length;
 
-  const chartData = mockVessels[0].telemetry.map((point) => ({
+  const chartData = selectedVessel.telemetry.map((point) => ({
     time: new Date(point.timestamp).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
@@ -18,23 +27,39 @@ export default function Dashboard() {
     speed: point.speed,
     rpm: point.engineRpm,
   }));
+  const alerts = mockVessels.flatMap((vessel) => {
+    const latest = vessel.telemetry[vessel.telemetry.length - 1];
 
-  const alerts = [
-    {
-      id: 1,
-      title: "Engine temperature elevated",
-      vessel: "Nordic Voyager",
-      severity: "Medium",
-      time: "11:42",
-    },
-    {
-      id: 2,
-      title: "High roll detected",
-      vessel: "Arctic Explorer",
-      severity: "Medium",
-      time: "10:18",
-    },
-  ];
+    const vesselAlerts = [];
+
+    if (latest.engineTemperature > 85) {
+      vesselAlerts.push({
+        id: `${vessel.id}-temperature`,
+        title: "Engine temperature elevated",
+        vessel: vessel.name,
+        severity: "Medium",
+        time: new Date(latest.timestamp).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+    }
+
+    if (Math.abs(latest.roll) > 1.5) {
+      vesselAlerts.push({
+        id: `${vessel.id}-roll`,
+        title: "High roll detected",
+        vessel: vessel.name,
+        severity: "Medium",
+        time: new Date(latest.timestamp).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+    }
+
+    return vesselAlerts;
+  });
 
   return (
     <div className="app-layout">
@@ -102,32 +127,27 @@ export default function Dashboard() {
 
           <MetricCard icon={<Pause />} label="Idle" value={idleVessels.toString().padStart(2, "0")} color="gray" />
 
-          <MetricCard icon={<AlertTriangle />} label="Active alerts" value={alerts.length.toString().padStart(2, "0")} color="orange" />
+          <MetricCard icon={<Activity />} label={`Avg. speed — ${selectedVessel.name}`} value={`${averageSpeed.toFixed(1)} kn`} color="blue" />
         </section>
 
         <section className="top-grid">
           <div className="panel map-panel">
             <PanelTitle icon={<Map />} title="Fleet position" />
 
-            <div className="map-placeholder">
-              <div className="map-message">
-                <Map size={38} />
-                <h3>Fleet map</h3>
-                <p>Interactive vessel tracking map will appear here</p>
-                <span>MapLibre GL integration — coming next</span>
-              </div>
+            <div className="map-container">
+              <FleetMap vessels={mockVessels} selectedVesselId={selectedVesselId} onSelectVessel={setSelectedVesselId} />
             </div>
           </div>
 
           <div className="panel status-panel">
-            <PanelTitle icon={<Ship />} title="Fleet status" />
+            <PanelTitle icon={<Activity />} title={`Fleet performance — ${selectedVessel.name}`} />
 
             <div className="vessel-list">
               {mockVessels.map((vessel) => {
                 const latest = vessel.telemetry[vessel.telemetry.length - 1];
 
                 return (
-                  <div className="vessel-row" key={vessel.id}>
+                  <div className={`vessel-row ${selectedVesselId === vessel.id ? "selected" : ""}`} key={vessel.id} onClick={() => setSelectedVesselId(vessel.id)}>
                     <div className="vessel-icon">
                       <Ship size={25} />
                     </div>
@@ -204,7 +224,23 @@ export default function Dashboard() {
             ))}
           </div>
         </section>
+        <section className="panel telemetry-panel">
+          <PanelTitle icon={<Gauge />} title={`Vessel Telemetry — ${selectedVessel.name}`} />
 
+          <div className="telemetry-grid">
+            <TelemetryCard icon={<Activity />} label="Speed" value={latestTelemetry.speed.toFixed(1)} unit="kn" />
+
+            <TelemetryCard icon={<Gauge />} label="Engine RPM" value={latestTelemetry.engineRpm.toString()} unit="rpm" />
+
+            <TelemetryCard icon={<Fuel />} label="Fuel consumption" value={latestTelemetry.fuelConsumption.toFixed(1)} unit="L/h" />
+
+            <TelemetryCard icon={<Thermometer />} label="Engine temperature" value={latestTelemetry.engineTemperature.toFixed(1)} unit="°C" />
+
+            <TelemetryCard icon={<Waves />} label="Roll" value={latestTelemetry.roll.toFixed(1)} unit="°" />
+
+            <TelemetryCard icon={<Waves />} label="Pitch" value={latestTelemetry.pitch.toFixed(1)} unit="°" />
+          </div>
+        </section>
         <footer className="dashboard-footer">Fleet Intelligence · Demo environment · Synthetic data</footer>
       </main>
     </div>
@@ -228,6 +264,21 @@ function PanelTitle({ icon, title }: { icon: React.ReactNode; title: string }) {
     <div className="panel-title">
       {icon}
       <h2>{title}</h2>
+    </div>
+  );
+}
+
+function TelemetryCard({ icon, label, value, unit }: { icon: React.ReactNode; label: string; value: string; unit: string }) {
+  return (
+    <div className="telemetry-card">
+      <div className="telemetry-icon">{icon}</div>
+
+      <div className="telemetry-info">
+        <span>{label}</span>
+        <strong>
+          {value} <small>{unit}</small>
+        </strong>
+      </div>
     </div>
   );
 }

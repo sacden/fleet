@@ -10,3 +10,27 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
+
+.vessel-row {
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.vessel-row:hover {
+  background: #f5f8fc;
+}
+
+.vessel-row.selected {
+  background: #edf4fc;
+  box-shadow: inset 3px 0 #173c70;
+}
+
+.map-container {
+  height: 310px;
+  min-height: 310px;
+  position: relative;
+}
+
+.vessel-row.selected .vessel-info strong {
+  color: #173c70;
+}
